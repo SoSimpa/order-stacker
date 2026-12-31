@@ -24,17 +24,28 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-devsecret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-devkeypleasegenerate}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/callback}
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - ./:/app
     working_dir: /app
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+    depends_on:
+      - api
 
   dagster_webserver:
     build: .
@@ -43,8 +54,8 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-devsecret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-devkeypleasegenerate}
     depends_on:
       - postgres
     volumes:
@@ -55,8 +66,8 @@ services:
     command: dagster-daemon run
     environment:
       DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-devsecret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-devkeypleasegenerate}
     depends_on:
       - postgres
     volumes:
