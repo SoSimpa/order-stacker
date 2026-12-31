@@ -1,0 +1,66 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: orderstacker
+      POSTGRES_PASSWORD: orderstacker
+      POSTGRES_DB: orderstacker
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderstacker"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    working_dir: /app
+
+  dagster_webserver:
+    build: .
+    command: dagster-webserver -h 0.0.0.0 -p 3000 -w /app/app/dagster_jobs/sync_pipeline.py
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+    depends_on:
+      - postgres
+    volumes:
+      - ./:/app
+
+  dagster_daemon:
+    build: .
+    command: dagster-daemon run
+    environment:
+      DATABASE_URL: postgresql+asyncpg://orderstacker:orderstacker@postgres:5432/orderstacker
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+    depends_on:
+      - postgres
+    volumes:
+      - ./:/app
+
+volumes:
+  pgdata:
