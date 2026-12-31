@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Layers, LogOut, Mail, RefreshCw, Calendar } from "lucide-react";
+import { Layers, LogOut, Mail, RefreshCw, Calendar, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,8 @@ export default function DashboardPage() {
   const [customHours, setCustomHours] = useState(6);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [vendorFilter, setVendorFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"date" | "vendor" | "amount">("date");
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -87,10 +89,56 @@ export default function DashboardPage() {
     router.push("/login");
   };
 
-  const totalSpend = stacks.reduce((s, w) => s + (Number(w.total_spend) || 0), 0);
-  const totalOrders = stacks.reduce((s, w) => s + (w.order_count || 0), 0);
+  const vendors = useMemo(() => {
+    const set = new Set<string>();
+    stacks.forEach((s) =>
+      (s.orders || []).forEach((o) => {
+        if (o.merchant) set.add(o.merchant);
+      })
+    );
+    return Array.from(set).sort();
+  }, [stacks]);
 
-  const chartData = stacks.map((w) => ({
+  const filteredStacks = useMemo(() => {
+    let result = stacks
+      .map((stack) => {
+        let orders = stack.orders || [];
+        if (vendorFilter !== "all") {
+          orders = orders.filter(
+            (o) => (o.merchant || "").toLowerCase() === vendorFilter.toLowerCase()
+          );
+        }
+        return {
+          ...stack,
+          orders,
+          order_count: orders.length,
+          total_spend: orders.reduce((s, o) => s + (Number(o.total_amount) || 0), 0),
+        };
+      })
+      .filter((s) => s.order_count > 0);
+
+    if (sortBy === "vendor") {
+      result = result.map((s) => ({
+        ...s,
+        orders: [...s.orders].sort((a, b) =>
+          (a.merchant || "").localeCompare(b.merchant || "")
+        ),
+      }));
+    } else if (sortBy === "amount") {
+      result = result.map((s) => ({
+        ...s,
+        orders: [...s.orders].sort(
+          (a, b) => (Number(b.total_amount) || 0) - (Number(a.total_amount) || 0)
+        ),
+      }));
+    }
+    return result;
+  }, [stacks, vendorFilter, sortBy]);
+
+  const totalSpend = filteredStacks.reduce((s, w) => s + (Number(w.total_spend) || 0), 0);
+  const totalOrders = filteredStacks.reduce((s, w) => s + (w.order_count || 0), 0);
+
+  const chartData = filteredStacks.map((w) => ({
     name: w.window_start ? format(parseISO(w.window_start), "MMM d") : "—",
     spend: Number(w.total_spend) || 0,
     orders: w.order_count || 0,
@@ -167,6 +215,32 @@ export default function DashboardPage() {
               />
             </div>
 
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <select
+                value={vendorFilter}
+                onChange={(e) => setVendorFilter(e.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="all">All vendors</option>
+                {vendors.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="date">Sort: Date</option>
+              <option value="vendor">Sort: Vendor</option>
+              <option value="amount">Sort: Amount</option>
+            </select>
+
             <Button onClick={triggerSync} disabled={syncing}>
               <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
               {syncing ? "Syncing…" : "Sync Mailbox"}
@@ -180,7 +254,9 @@ export default function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-3">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Spend</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Total Spend {vendorFilter !== "all" && `(${vendorFilter})`}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">${totalSpend.toFixed(2)}</div>
@@ -199,7 +275,7 @@ export default function DashboardPage() {
               <CardTitle className="text-sm font-medium text-muted-foreground">Time Stacks</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stacks.length}</div>
+              <div className="text-2xl font-bold">{filteredStacks.length}</div>
             </CardContent>
           </Card>
         </div>
@@ -230,16 +306,25 @@ export default function DashboardPage() {
             <CardTitle className="text-base flex items-center gap-2">
               <Calendar className="h-4 w-4" />
               Stacked Orders
+              {vendorFilter !== "all" && (
+                <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                  {vendorFilter}
+                </span>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {loading ? (
               <p className="text-muted-foreground">Loading…</p>
-            ) : stacks.length === 0 ? (
-              <p className="text-muted-foreground">No orders yet. Connect Gmail and sync.</p>
+            ) : filteredStacks.length === 0 ? (
+              <p className="text-muted-foreground">
+                {vendorFilter !== "all"
+                  ? `No orders from ${vendorFilter}.`
+                  : "No orders yet. Connect Gmail and sync."}
+              </p>
             ) : (
               <Accordion type="multiple" className="w-full">
-                {stacks.map((stack, i) => (
+                {filteredStacks.map((stack, i) => (
                   <AccordionItem key={i} value={`item-${i}`}>
                     <AccordionTrigger className="hover:no-underline">
                       <div className="flex flex-1 items-center justify-between pr-4 text-left">
