@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
-import { RefreshCw, Calendar, Layers, DollarSign, Package } from 'lucide-react'
+import { RefreshCw, Calendar, Layers, DollarSign, Package, Mail } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import AccountManagement from '../components/AccountManagement'
 
 export default function DashboardPage({ token }) {
   const [window, setWindow] = useState('daily')
   const [customHours, setCustomHours] = useState(6)
   const [stacks, setStacks] = useState([])
+  const [accounts, setAccounts] = useState([])
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState(null)
@@ -70,6 +72,11 @@ export default function DashboardPage({ token }) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <p className="text-zinc-400 text-sm mt-1">Stack and review order confirmations from your connected mailboxes</p>
+      </div>
+
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <StatCard icon={Package} label="Orders" value={totalOrders} />
@@ -77,117 +84,127 @@ export default function DashboardPage({ token }) {
         <StatCard icon={Layers} label="Windows" value={stacks.length} />
       </div>
 
-      {/* Sync controls */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
-        <h2 className="font-medium mb-4 flex items-center gap-2">
-          <RefreshCw className="w-4 h-4 text-emerald-400" />
-          Sync from Gmail
-        </h2>
-        <div className="flex flex-wrap gap-3 items-end">
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Start date</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm"
-            />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left: Accounts + Sync */}
+        <div className="lg:col-span-1 space-y-6">
+          <AccountManagement onAccountsChange={setAccounts} />
+
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <h2 className="font-medium mb-4 flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-emerald-400" />
+              Sync Orders
+            </h2>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-zinc-500 mb-1">Start date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-500 mb-1">End date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+              <button
+                onClick={triggerSync}
+                disabled={syncing || accounts.length === 0}
+                className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-zinc-950 font-medium py-2 rounded-lg text-sm flex items-center justify-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Syncing…' : 'Sync now'}
+              </button>
+              {accounts.length === 0 && (
+                <p className="text-xs text-zinc-500">Add an account first</p>
+              )}
+              {syncResult && (
+                <p className="text-sm text-emerald-400">
+                  Synced {syncResult.synced} orders ({syncResult.uids_checked} checked)
+                </p>
+              )}
+            </div>
           </div>
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">End date</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm"
-            />
-          </div>
-          <button
-            onClick={triggerSync}
-            disabled={syncing}
-            className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-medium px-4 py-1.5 rounded-lg text-sm flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
         </div>
-        {syncResult && (
-          <p className="text-sm text-emerald-400 mt-3">
-            Synced {syncResult.synced} orders (checked {syncResult.uids_checked} messages)
-          </p>
-        )}
+
+        {/* Right: Stacked orders */}
+        <div className="lg:col-span-2">
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            {['hourly', 'daily', 'weekly'].map((w) => (
+              <button
+                key={w}
+                onClick={() => setWindow(w)}
+                className={`px-3 py-1.5 rounded-lg text-sm capitalize transition ${
+                  window === w
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+                }`}
+              >
+                {w}
+              </button>
+            ))}
+            <button
+              onClick={() => setWindow('custom')}
+              className={`px-3 py-1.5 rounded-lg text-sm transition ${
+                window === 'custom'
+                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                  : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+              }`}
+            >
+              Custom
+            </button>
+            {window === 'custom' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={168}
+                  value={customHours}
+                  onChange={(e) => setCustomHours(Number(e.target.value))}
+                  className="w-16 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-sm"
+                />
+                <span className="text-sm text-zinc-500">hours</span>
+              </div>
+            )}
+            <button
+              onClick={fetchStacks}
+              className="ml-auto text-sm text-zinc-400 hover:text-white flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="text-center py-12 text-zinc-500">Loading stacks…</div>
+          ) : stacks.length === 0 ? (
+            <div className="text-center py-16 border border-dashed border-zinc-800 rounded-2xl">
+              <Calendar className="w-8 h-8 text-zinc-600 mx-auto mb-3" />
+              <p className="text-zinc-400">No orders yet</p>
+              <p className="text-sm text-zinc-600 mt-1">
+                Add an account and sync to see stacked orders
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {stacks.map((stack, i) => (
+                <StackCard key={i} stack={stack} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-
-      {/* Window selector */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {['hourly', 'daily', 'weekly'].map((w) => (
-          <button
-            key={w}
-            onClick={() => setWindow(w)}
-            className={`px-3 py-1.5 rounded-lg text-sm capitalize transition ${
-              window === w
-                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
-            }`}
-          >
-            {w}
-          </button>
-        ))}
-        <button
-          onClick={() => setWindow('custom')}
-          className={`px-3 py-1.5 rounded-lg text-sm transition ${
-            window === 'custom'
-              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-              : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
-          }`}
-        >
-          Custom
-        </button>
-        {window === 'custom' && (
-          <div className="flex items-center gap-2 ml-2">
-            <input
-              type="number"
-              min={1}
-              max={168}
-              value={customHours}
-              onChange={(e) => setCustomHours(Number(e.target.value))}
-              className="w-16 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-sm"
-            />
-            <span className="text-sm text-zinc-500">hours</span>
-          </div>
-        )}
-        <button
-          onClick={fetchStacks}
-          className="ml-auto text-sm text-zinc-400 hover:text-white flex items-center gap-1"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
-      </div>
-
-      {error && (
-        <div className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
-          {error}
-        </div>
-      )}
-
-      {/* Stacks */}
-      {loading ? (
-        <div className="text-center py-12 text-zinc-500">Loading stacks…</div>
-      ) : stacks.length === 0 ? (
-        <div className="text-center py-16 border border-dashed border-zinc-800 rounded-2xl">
-          <Calendar className="w-8 h-8 text-zinc-600 mx-auto mb-3" />
-          <p className="text-zinc-400">No orders yet</p>
-          <p className="text-sm text-zinc-600 mt-1">
-            Connect Gmail and sync to see stacked orders here
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {stacks.map((stack, i) => (
-            <StackCard key={i} stack={stack} />
-          ))}
-        </div>
-      )}
     </div>
   )
 }
