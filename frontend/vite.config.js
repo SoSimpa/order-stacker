@@ -7,22 +7,11 @@ export default defineConfig({
     port: 5173,
     host: true,
     proxy: {
-      '/auth': {
-        target: 'http://api:8000',
-        changeOrigin: true,
-      },
-      '/sync': {
-        target: 'http://api:8000',
-        changeOrigin: true,
-      },
-      '/orders': {
-        target: 'http://api:8000',
-        changeOrigin: true,
-      },
-      '/health': {
-        target: 'http://api:8000',
-        changeOrigin: true,
-      },
+      '/auth': { target: 'http://api:8000', changeOrigin: true },
+      '/sync': { target: 'http://api:8000', changeOrigin: true },
+      '/orders': { target: 'http://api:8000', changeOrigin: true },
+      '/accounts': { target: 'http://api:8000', changeOrigin: true },
+      '/health': { target: 'http://api:8000', changeOrigin: true },
     },
   },
 })
